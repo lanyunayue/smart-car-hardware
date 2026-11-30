@@ -235,5 +235,5 @@ MIT License - 详见 [LICENSE](LICENSE) 文件
 
 ## 作者
 
-- **巫伟鑫** - 硬件设计
+- **lanyunayue** - 硬件设计
 - 日期：2024-08-01
