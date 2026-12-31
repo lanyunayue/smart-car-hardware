@@ -1,98 +1,74 @@
-# 智能车主控板 · 硬件方案笔记
+# Smart Car Controller Board — Hardware Design Notes
 
-> **项目性质：硬件方案笔记（非可制造设计）**
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+> **Project type: hardware design notes — not a manufacturable design.**
 >
-> - 本仓库只保存**方案层面的记录**：系统框图、引脚规划、BOM 草案、布局检查清单。
-> - **不包含**可直接投板的原理图、PCB、Gerber 或 Altium / 立创EDA 工程文件；没有做过 ERC / DRC，也没有打样验证记录。
-> - 参考主控是 **STM32F103C8T6**，仅作为这份方案笔记的选型示例。它和软件仓 [`stm32h7-smartcar`](https://github.com/lanyunayue/stm32h7-smartcar) 使用的 STM32H743VIT6 **不是同一版硬件**，不能直接配套烧录。
-> - 文中器件型号、阻容值和引脚分配只用于方案讨论，真正画图前请按芯片数据手册、模块手册和实物重新核对。
+> - This repository contains **scheme-level notes only**: system block diagram, pin plan, BOM draft, layout checklist and net-level connection notes.
+> - It does **not** contain a schematic, PCB layout, Gerber files or an Altium / JLCEDA project. No ERC/DRC has been run and no board has been fabricated or tested.
+> - The reference MCU is **STM32F103C8T6**, used as a pin-planning example. It is **not the same board** as the STM32H743VIT6 firmware repository [`stm32h7-smartcar`](https://github.com/lanyunayue/stm32h7-smartcar).
+> - Component values and pin assignments are for design discussion only; verify them against datasheets and real modules before drawing a schematic.
 
----
+## What is in this repository
 
-## 这份笔记记录什么
-
-| 内容 | 说明 |
+| Document | Content |
 |---|---|
-| 系统框图 | 主控、电源、电机驱动、传感器接口的功能划分 |
-| 引脚规划 | 一份尽量不冲突的 STM32F103C8T6 引脚分配草案 |
-| BOM 草案 | 选型思路和参考封装，不是可直接下单的最终清单 |
-| 布局检查清单 | 画 PCB 时容易漏看的电源、地、晶振、电机干扰等检查项 |
-| 原理图连接说明 | 网络级文字说明，见 [docs/schematic_notes.md](docs/schematic_notes.md) |
+| This README | Scope, system block diagram, pin-plan summary and review notes |
+| [`docs/schematic_notes.md`](docs/schematic_notes.md) | Net-level connection notes: power tree, MCU minimum system, motor driver, sensors, interfaces |
+| [`docs/BOM.md`](docs/BOM.md) | Selection rationale and draft bill of materials |
+| [`docs/pcb_layout.md`](docs/pcb_layout.md) | Layout review checklist (power, ground, crystal, motor current, decoupling) |
 
-## 这份笔记不是什么
+## Reference system block
 
-- 不是“已完成并验证的硬件项目”，不能按仓库内容直接投板或焊接。
-- 不是配套 `stm32h7-smartcar` 的 H743 主控板。
-- 不包含完整 Altium / 立创EDA 工程；旧版里的 `hardware/schematic.pdf` 只是一个纯文本说明文件，已删除，改为 Markdown 笔记。
-
-## 参考系统框图
-
-```
-             ┌──────────────────────────────┐
-  7.4V 电池 ─▶│ 电源：PTC 保险丝 + 防反接 + 5V DC-DC + 3.3V LDO │
-             └───────────────┬──────────────┘
-                             │ 5V / 3.3V
-                     ┌───────┴────────┐
-                     │ STM32F103C8T6  │
-                     │ 主控（方案参考）│
-                     └───┬───┬───┬────┘
-             PWM/DIR ────┘   │   └──── I2C2 / USART1 / GPIO
-                     ┌────────┴─────────┐
-                     ▼                  ▼
-             TB6612FNG ×2 参考     传感器与接口：
-             左右电机驱动           5 路红外、2 路编码器、
-                                    MPU6050、OLED、HC-05
+```text
+7.4 V battery -> PTC fuse + reverse-polarity protection -> 5 V buck (MP2307) -> 3.3 V LDO (AMS1117-3.3)
+                                                                     |
+                                                        STM32F103C8T6 (reference)
+                                                                     |
+                 +---------------------------------------------------+---------------------------------------------------+
+                 |                                   |                                       |
+        TB6612FNG x2 (motor drivers)      I2C2: MPU6050 + OLED              USART1: HC-05, 5-ch IR, 2 encoders, keys/LEDs
 ```
 
-## 引脚规划（修正版草案）
+## Pin plan (corrected draft, STM32F103C8T6 / LQFP48)
 
-> 以下按 **STM32F103C8T6 / LQFP48** 整理，已避开旧版里的 I2C1 与 TIM4 冲突。
-
-| 功能 | 引脚 | 备注 |
+| Function | Pin(s) | Notes |
 |---|---|---|
-| 左电机 PWM | PA0 / TIM2_CH1 | 到 TB6612 PWMA+PWMB |
-| 右电机 PWM | PA1 / TIM2_CH2 | 到 TB6612 PWMA+PWMB |
-| 左电机方向 | PA2 / PA3 | AIN1 / AIN2 |
-| 右电机方向 | PA4 / PA5 | BIN1 / BIN2 |
-| 左编码器 | PA6 / PA7 | TIM3_CH1 / TIM3_CH2 |
-| 右编码器 | PB6 / PB7 | TIM4_CH1 / TIM4_CH2 |
-| I2C2（MPU6050 + OLED） | PB10 = SCL，PB11 = SDA | 外接 4.7kΩ 上拉到 3.3V |
-| 蓝牙串口 USART1 | PA9 = TX，PA10 = RX | TX/RX 交叉连接 |
-| 红外循迹 IR1~IR5 | PB0、PB1、PB8、PB9、PA8 | 从左到右；按模块极性调整 |
-| 按键 KEY1 / KEY2 | PB12 / PB13 | 10kΩ 上拉，按下接地 |
-| LED2 / LED3 | PC13 / PB14 | 串 1kΩ 限流，低电平点亮或按实际接法 |
-| SWD 调试 | PA13 = SWDIO，PA14 = SWCLK | 另加 NRST、GND、3.3V |
-| 启动配置 | BOOT0 = 44 脚，BOOT1 = PB2 / 20 脚 | 均经 10kΩ 下拉到 GND |
-| 主晶振 | PD0 / PD1 = 5 / 6 脚 | 8MHz + 2×20pF |
-| 复位 | NRST = 7 脚 | 10kΩ 上拉 + 100nF 到地 + 按键到地 |
+| Left / right motor PWM | PA0 / PA1 (TIM2_CH1 / CH2) | To TB6612FNG PWMA/PWMB |
+| Motor direction | PA2/PA3 (left), PA4/PA5 (right) | AIN1/AIN2, BIN1/BIN2 |
+| Left encoder | PA6 / PA7 (TIM3_CH1 / CH2) | Quadrature input |
+| Right encoder | PB6 / PB7 (TIM4_CH1 / CH2) | Quadrature input |
+| I2C2: MPU6050 + OLED | PB10 = SCL, PB11 = SDA | External 4.7 kΩ pull-ups to 3.3 V |
+| Bluetooth UART (USART1) | PA9 = TX, PA10 = RX | Cross-connect TX/RX to HC-05 |
+| 5-channel IR line sensor | PB0, PB1, PB8, PB9, PA8 | Left to right; adjust polarity per module |
+| Keys KEY1 / KEY2 | PB12 / PB13 | 10 kΩ pull-up, active-low |
+| LEDs LED2 / LED3 | PC13 / PB14 | Series resistor; PC13 has limited drive strength |
+| SWD debug | PA13 = SWDIO, PA14 = SWCLK | Plus NRST, GND and 3.3 V |
+| Boot configuration | BOOT0 = pin 44, BOOT1 = PB2 / pin 20 | 10 kΩ pull-down to GND |
+| Main crystal / reset | PD0 / PD1 (pins 5/6), NRST pin 7 | 8 MHz crystal + load caps; NRST RC reset |
 
-### 相对旧版修正的点
+## Issues corrected relative to the earlier draft
 
-- **I2C 与右编码器原来都占 PB6/PB7**：现在右编码器保留在 PB6/PB7（TIM4），I2C 改到 **I2C2（PB10/PB11）**。
-- **红外输入重新分配**：改用 PB0、PB1、PB8、PB9、PA8，避开 JTAG 复用脚 PA15 和原来的 I2C 引脚。
-- **按键和 LED** 统一为 KEY1/KEY2 = PB12/PB13，LED2 = PC13，LED3 = PB14，不再和别的功能打架。
-- **STM32F103C8T6 电源引脚改正**：VDD_1/2/3 = 24/36/48 脚，VSS_1/2/3 = 23/35/47 脚，VDDA = 9 脚，VSSA = 8 脚，VBAT = 1 脚。
-- **BOOT1 是 PB2（20 脚）**，不是 28 脚；NRST 是 7 脚。
-- **TB6612 的 STBY 固定 10kΩ 上拉到 3.3V**，不再占用 MCU 的 PB12。
-- **5V DC-DC 反馈电阻**：按 MP2307 的 0.925V 基准，5V 取上分压 44.2kΩ、下分压 10kΩ；旧版写 100k/10k 是错的。
+- **I2C pin conflict:** PB6/PB7 are kept for the right encoder (TIM4); I2C moved to **I2C2 on PB10/PB11**.
+- **IR inputs reallocated** to PB0, PB1, PB8, PB9 and PA8 to avoid the JTAG pin PA15 and the former I2C pins.
+- **STM32F103C8T6 supply pins corrected:** VDD_1/2/3 = 24/36/48, VSS_1/2/3 = 23/35/47, VDDA = 9, VSSA = 8, VBAT = 1.
+- **BOOT1 is PB2 (pin 20)**, not pin 28; NRST is pin 7.
+- **TB6612 STBY** is tied to 3.3 V through 10 kΩ instead of using PB12.
+- **5 V buck feedback:** with the MP2307 0.925 V reference, 44.2 kΩ top / 10 kΩ bottom gives about 5.01 V; the earlier 100 kΩ/10 kΩ values were incorrect.
 
-## 仓库结构
+## What this repository is not
 
-```
-smart-car-hardware/
-├── README.md                  # 本文件：性质说明 + 框图 + 引脚草案
-├── docs/
-│   ├── schematic_notes.md     # 网络级连接说明（方案笔记）
-│   ├── BOM.md                 # 选型与 BOM 草案
-│   └── pcb_layout.md          # 布局检查清单
-└── LICENSE
-```
+- Not a verified hardware project and not ready to fab, solder or order from this repo alone.
+- Not the companion H743 controller board for the firmware repository.
+- The old `hardware/schematic.pdf` was a text-only placeholder rather than a schematic and has been removed; the Markdown notes replace it.
 
-## 下一步如果真想把它做成板子
+## If you want to turn it into a real board
 
-1. 在立创EDA / Altium 里按 [docs/schematic_notes.md](docs/schematic_notes.md) 重画原理图，并用芯片数据手册逐脚核对。
-2. 运行 ERC，修正所有未连接、电源冲突和重复网络名问题。
-3. 再做 PCB 布局布线和 DRC；打样前先核对电源极性、电机电流路径和地回路。
-4. 第一次上电先不接电机，用限流电源确认 5V / 3.3V 正常，再逐步接外设。
+1. Redraw the schematic in JLCEDA or Altium from [`docs/schematic_notes.md`](docs/schematic_notes.md), checking each MCU pin against the STM32F103C8T6 datasheet.
+2. Run ERC and resolve unconnected pins, power-net conflicts and duplicated net names.
+3. Draw the PCB, run DRC and review power polarity, motor-current paths and ground returns before fabrication.
+4. On first power-up, leave motors disconnected and use a current-limited supply to verify 5 V and 3.3 V rails.
 
-> 结论：这是一份**硬件方案笔记**，用于讨论方案和面试时讲清楚“我考虑过哪些模块与约束”，而不是一块已经做完的板子。
+## License
+
+MIT — see [`LICENSE`](LICENSE).
